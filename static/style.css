@@ -407,14 +407,14 @@ button:active, a.primary:active, a.sec:active {
   transform: scale(0.98);
 }
 
-button.primary, a.primary {
+button.primary, a.primary:not(.badge) {
   background-color: var(--accent-primary);
   color: #ffffff !important;
   border-color: var(--accent-primary);
   box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.1);
 }
 
-button.primary:hover, a.primary:hover {
+button.primary:hover, a.primary:not(.badge):hover {
   background-color: var(--accent-primary-hover);
   border-color: var(--accent-primary-hover);
   color: #ffffff !important;
@@ -559,11 +559,29 @@ tr:hover td {
   border: 1px solid var(--border-light);
 }
 
-.badge.primary {
-  background-color: #f4f4f5;
+a.badge {
+  text-decoration: none;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+a.badge:hover {
+  background-color: var(--bg-hover);
   color: var(--text-primary);
-  border-color: #d4d4d8;
+  border-color: #d1d5db;
+}
+
+.badge.primary, a.badge.primary {
+  background-color: var(--bg-surface);
+  color: var(--text-primary) !important;
+  border-color: var(--text-primary);
   font-weight: 600;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.06);
+}
+
+a.badge.primary:hover {
+  background-color: var(--bg-surface);
+  color: var(--text-primary) !important;
+  border-color: var(--text-primary);
 }
 
 .badge.pr {
@@ -653,6 +671,11 @@ tr:hover td {
 .exercise-item {
   border-bottom: 1px solid var(--border-divider);
   padding: 12px 16px;
+  transition: background-color 0.25s ease;
+}
+
+.exercise-item.reordered {
+  background-color: var(--bg-subtle);
 }
 
 .exercise-item:last-child {
@@ -664,6 +687,42 @@ tr:hover td {
   justify-content: space-between;
   align-items: center;
   gap: 12px;
+}
+
+.exercise-name-text {
+  font-weight: 600;
+  font-size: 13.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+}
+
+.exercise-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.btn-order {
+  height: 26px;
+  min-width: 26px;
+  padding: 0 6px !important;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.btn-order:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  pointer-events: none;
+  box-shadow: none;
+}
+
+.btn-edit-exercise {
+  height: 26px;
+  padding: 0 9px !important;
+  font-size: 11px;
 }
 
 .series-container {
@@ -1377,13 +1436,27 @@ details.linear-disclosure[open] summary::after {
     justify-content: center;
   }
 
-  .btn-del-item {
-    min-width: 44px;
-    min-height: 44px;
-    font-size: 14px;
+  .exercise-actions .btn-order,
+  .exercise-actions .btn-edit-exercise,
+  .exercise-actions .btn-del-item {
+    min-height: 34px;
+    height: 34px;
+    min-width: 34px;
+    font-size: 12px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
+  }
+
+  .exercise-actions .btn-edit-exercise {
+    padding: 0 10px !important;
+  }
+
+  .exercise-actions .btn-del-item {
+    padding: 0 !important;
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-light);
+    color: var(--danger) !important;
   }
 
   button.danger-action, a.danger-action {
@@ -1393,6 +1466,12 @@ details.linear-disclosure[open] summary::after {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+  }
+
+  .serie-tag button.danger-action,
+  .exercise-actions button.danger-action {
+    min-height: 24px;
+    min-width: 24px;
   }
 
   .segmented-control a {

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gestip-v3';
+const CACHE_NAME = 'gestip-v4';
 const ASSETS_TO_CACHE = [
   '/static/style.css',
   '/static/chart.min.js',

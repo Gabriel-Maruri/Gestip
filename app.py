@@ -96,6 +96,19 @@ def get_pool():
     global _db_pool
     if _db_pool is None or _db_pool.closed:
         _db_pool = ThreadedConnectionPool(minconn=2, maxconn=10, dsn=DSN)
+        con = _db_pool.getconn()
+        try:
+            with con:
+                with con.cursor() as cur:
+                    cur.execute("ALTER TABLE ejercicio ADD COLUMN IF NOT EXISTS orden INT NOT NULL DEFAULT 0")
+                    cur.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_ejercicio_orden "
+                        "ON ejercicio(user_id, dia_id, orden, id)"
+                    )
+        except Exception as schema_err:
+            logger.warning("No se pudo verificar columna orden en ejercicio: %s", schema_err)
+        finally:
+            _db_pool.putconn(con)
         logger.info("Pool de conexiones PostgreSQL inicializado correctamente.")
     return _db_pool
 
@@ -1374,7 +1387,7 @@ def entrenamiento():
             GROUP BY ejercicio_id
         ) pr ON pr.ejercicio_id = e.id
         WHERE e.user_id = %s
-        ORDER BY d.id NULLS LAST, e.id
+        ORDER BY d.id NULLS LAST, e.orden ASC, e.id ASC
     """, (uid, uid)) or []
 
     series_hoy = q("""
@@ -1580,7 +1593,7 @@ def add_ejercicio():
     """Añade un nuevo ejercicio a una rutina validando la titularidad de dia_id (IDOR safe)."""
     uid = g.user["id"]
     form_data = request.form
-    nombre = form_data.get("nombre", "").strip()
+    nombre = form_data.get("nombre", "").strip().upper()
     series = parse_int(form_data.get("series"), 3, min_val=1)
     repeticiones = parse_int(form_data.get("repeticiones"), 10, min_val=1)
     dia_id = parse_int(form_data.get("dia_id"), 0)
@@ -1593,19 +1606,32 @@ def add_ejercicio():
         dia_id = None
 
     if nombre:
+        if dia_id is not None:
+            max_row = q(
+                "SELECT COALESCE(MAX(orden), 0) AS max_orden FROM ejercicio WHERE user_id = %s AND dia_id = %s",
+                (uid, dia_id),
+                one=True,
+            )
+        else:
+            max_row = q(
+                "SELECT COALESCE(MAX(orden), 0) AS max_orden FROM ejercicio WHERE user_id = %s AND dia_id IS NULL",
+                (uid,),
+                one=True,
+            )
+        next_orden = (max_row["max_orden"] if max_row else 0) + 1
         q("""
-            INSERT INTO ejercicio(user_id, nombre, series, repeticiones, dia_id)
-            VALUES (%s, %s, %s, %s, %s)
-        """, (uid, nombre, series, repeticiones, dia_id))
+            INSERT INTO ejercicio(user_id, nombre, series, repeticiones, dia_id, orden)
+            VALUES (%s, %s, %s, %s, %s, %s)
+        """, (uid, nombre, series, repeticiones, dia_id, next_orden))
     return redirect(url_for("entrenamiento"))
 
 
 @app.post("/entrenamiento/ejercicio/<int:id>/editar")
 @login_required
 def edit_ejercicio(id):
-    """Edita el nombre de un ejercicio. Soporta respuesta JSON para AJAX y redirección HTML."""
+    """Edita el nombre de un ejercicio en mayúsculas. Soporta respuesta JSON para AJAX y redirección HTML."""
     uid = g.user["id"]
-    nombre = request.form.get("nombre", "").strip()
+    nombre = request.form.get("nombre", "").strip().upper()
     if nombre:
         q("UPDATE ejercicio SET nombre = %s WHERE id = %s AND user_id = %s", (nombre, id, uid))
 
@@ -1615,6 +1641,50 @@ def edit_ejercicio(id):
     vista = request.form.get("vista")
     plantilla_id = request.form.get("plantilla_id")
     return redirect(url_for("entrenamiento", vista=vista, plantilla_id=plantilla_id))
+
+
+@app.post("/entrenamiento/ejercicio/reordenar")
+@login_required
+def reordenar_ejercicios():
+    """Actualiza el orden de prioridad de ejercicios de una plantilla para el usuario activo."""
+    uid = g.user["id"]
+    payload = request.get_json(silent=True) or {}
+    raw_ids = payload.get("orden_ids")
+
+    if raw_ids is None:
+        raw_str = request.form.get("orden_ids", "")
+        raw_ids = [x.strip() for x in raw_str.split(",") if x.strip()]
+
+    clean_ids = []
+    seen = set()
+    for val in raw_ids or []:
+        eid = parse_int(val, 0, min_val=1)
+        if eid > 0 and eid not in seen:
+            seen.add(eid)
+            clean_ids.append(eid)
+
+    if not clean_ids:
+        return jsonify({"ok": False, "error": "Lista de ejercicios vacía"}), 400
+
+    updates = [(idx + 1, eid, uid) for idx, eid in enumerate(clean_ids)]
+    con = get_db()
+    with con:
+        with con.cursor() as cur:
+            execute_values(
+                cur,
+                """
+                UPDATE ejercicio AS e
+                SET orden = v.orden
+                FROM (VALUES %s) AS v(orden, id, user_id)
+                WHERE e.id = v.id AND e.user_id = v.user_id
+                """,
+                updates,
+                template="(%s::int, %s::int, %s::int)",
+            )
+
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest" or request.is_json:
+        return jsonify({"ok": True, "orden_ids": clean_ids})
+    return redirect(url_for("entrenamiento"))
 
 
 @app.post("/entrenamiento/ejercicio/<int:id>/borrar")

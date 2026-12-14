@@ -139,20 +139,30 @@
           </div>
           {% endif %}
 
+          <div class="exercise-list" data-template-name="{{ nombre }}">
           {% for e in lista %}
-          <div class="exercise-item" id="exercise-item-{{ e.id }}">
+          <div class="exercise-item" id="exercise-item-{{ e.id }}" data-exercise-id="{{ e.id }}">
             <div class="exercise-main-row" id="exercise-main-row-{{ e.id }}">
               <div style="flex: 1; min-width: 0;">
-                <span style="font-weight: 600; font-size: 13.5px;" id="exercise-name-{{ e.id }}">{{ e.nombre }}</span>
+                <span class="exercise-name-text" id="exercise-name-{{ e.id }}">{{ e.nombre|upper }}</span>
                 <span class="badge" style="margin-left: 6px;">Objetivo: {{ e.series }} × {{ e.repeticiones }}</span>
                 {% if e.pr_peso and e.pr_peso > 0 %}
                 <span class="badge pr" title="Récord personal histórico">PR: {{ '%.1f'|format(e.pr_peso) }} kg</span>
                 {% endif %}
               </div>
-              <div style="display: flex; align-items: center; gap: 5px;">
+              <div class="exercise-actions">
+                <button type="button"
+                        class="sec btn-order btn-order-up"
+                        title="Subir prioridad del ejercicio"
+                        aria-label="Subir prioridad de {{ e.nombre|upper }}"
+                        onclick="moverEjercicio(this, -1)">↑</button>
+                <button type="button"
+                        class="sec btn-order btn-order-down"
+                        title="Bajar prioridad del ejercicio"
+                        aria-label="Bajar prioridad de {{ e.nombre|upper }}"
+                        onclick="moverEjercicio(this, 1)">↓</button>
                 <button type="button" 
-                        class="sec" 
-                        style="padding: 2.5px 7px; font-size: 11px;" 
+                        class="sec btn-edit-exercise" 
                         title="Editar nombre del ejercicio"
                         onclick="toggleEditarEjercicio({{ e.id }})">
                   Editar
@@ -179,9 +189,9 @@
                 <input type="text" 
                        name="nombre" 
                        id="edit-input-{{ e.id }}" 
-                       value="{{ e.nombre }}" 
+                       value="{{ e.nombre|upper }}" 
                        required 
-                       style="flex: 1; min-width: 170px; padding: 4px 8px; font-size: 12.5px;">
+                       style="flex: 1; min-width: 170px; padding: 4px 8px; font-size: 12.5px; text-transform: uppercase;">
                 <button type="submit" class="primary" style="padding: 3px 9px; font-size: 11px;">Guardar</button>
                 <button type="button" class="sec" style="padding: 3px 9px; font-size: 11px;" onclick="toggleEditarEjercicio({{ e.id }})">Cancelar</button>
               </div>
@@ -221,6 +231,7 @@
             </div>
           </div>
           {% endfor %}
+          </div>
 
           {% if lista %}
           <div style="display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border-divider); flex-wrap: wrap;">
@@ -297,7 +308,7 @@
       <form method="post" action="{{ url_for('add_ejercicio') }}" class="form-row">
         <label style="flex: 2; min-width: 200px;">
           <span>Nombre del ejercicio</span>
-          <input name="nombre" placeholder="Ej. Press militar con mancuernas" required>
+          <input name="nombre" placeholder="Ej. PRESS MILITAR CON MANCUERNAS" style="text-transform: uppercase;" required>
         </label>
         <label style="width: 90px;">
           <span>Series base</span>
@@ -347,11 +358,11 @@
             <tbody>
               {% for s in sugeridos %}
               <tr>
-                <td style="font-weight: 500;">{{ s.nombre }}</td>
+                <td style="font-weight: 500; text-transform: uppercase;">{{ s.nombre|upper }}</td>
                 <td><span class="badge">{{ s.series }} × {{ s.repeticiones }}</span></td>
                 <td style="text-align: right;">
                   <form method="post" action="{{ url_for('add_ejercicio') }}">
-                    <input type="hidden" name="nombre" value="{{ s.nombre }}">
+                    <input type="hidden" name="nombre" value="{{ s.nombre|upper }}">
                     <input type="hidden" name="series" value="{{ s.series }}">
                     <input type="hidden" name="repeticiones" value="{{ s.repeticiones }}">
                     <button class="sec" style="padding: 2px 7px; font-size: 11px;">Añadir</button>
@@ -386,7 +397,7 @@
               {% for h in historial_entrenamientos %}
               <tr>
                 <td style="color: var(--text-muted);">{{ h.fecha.strftime('%d/%m/%Y') }}</td>
-                <td style="font-weight: 500;">{{ h.ejercicio }}</td>
+                <td style="font-weight: 500; text-transform: uppercase;">{{ h.ejercicio|upper }}</td>
                 <td class="num">{{ h.series_hechas }}</td>
                 <td class="num" style="font-weight: 600;">{{ '%.1f'|format(h.peso_max) }} kg</td>
                 <td class="num">{{ h.total_reps }}</td>
@@ -816,9 +827,14 @@ async function guardarEdicionEjercicio(e, id) {
     if (resp.ok) {
       const data = await resp.json();
       if (data.ok) {
+        const upperName = String(data.nombre || "").toUpperCase();
         const titleSpan = document.getElementById(`exercise-name-${id}`);
         if (titleSpan) {
-          titleSpan.textContent = data.nombre;
+          titleSpan.textContent = upperName;
+        }
+        const editInput = document.getElementById(`edit-input-${id}`);
+        if (editInput) {
+          editInput.value = upperName;
         }
         form.style.display = "none";
       }
@@ -835,10 +851,71 @@ async function guardarEdicionEjercicio(e, id) {
   }
 }
 
+// =============================================================================
+// 5. REORDENAMIENTO / PRIORIDAD DE EJERCICIOS EN PLANTILLA
+// =============================================================================
+const orderSaveQueues = new WeakMap();
+
+function updateOrderButtons(listEl) {
+  if (!listEl) return;
+  const items = Array.from(listEl.children).filter(el => el.classList.contains("exercise-item"));
+  items.forEach((item, idx) => {
+    const btnUp = item.querySelector(".btn-order-up");
+    const btnDown = item.querySelector(".btn-order-down");
+    if (btnUp) btnUp.disabled = (idx === 0);
+    if (btnDown) btnDown.disabled = (idx === items.length - 1);
+  });
+}
+
+function initOrderButtons() {
+  document.querySelectorAll(".exercise-list").forEach(listEl => {
+    updateOrderButtons(listEl);
+  });
+}
+
+function moverEjercicio(btn, direction) {
+  const item = btn.closest(".exercise-item");
+  const listEl = item ? item.closest(".exercise-list") : null;
+  if (!item || !listEl) return;
+
+  if (direction < 0) {
+    const prev = item.previousElementSibling;
+    if (!prev || !prev.classList.contains("exercise-item")) return;
+    listEl.insertBefore(item, prev);
+  } else {
+    const next = item.nextElementSibling;
+    if (!next || !next.classList.contains("exercise-item")) return;
+    listEl.insertBefore(next, item);
+  }
+
+  updateOrderButtons(listEl);
+  item.classList.add("reordered");
+  setTimeout(() => item.classList.remove("reordered"), 450);
+
+  const ordenIds = Array.from(listEl.children)
+    .filter(el => el.classList.contains("exercise-item"))
+    .map(el => parseInt(el.dataset.exerciseId, 10))
+    .filter(id => Number.isInteger(id) && id > 0);
+
+  const prevPromise = orderSaveQueues.get(listEl) || Promise.resolve();
+  const nextPromise = prevPromise.then(() =>
+    fetch("{{ url_for('reordenar_ejercicios') }}", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Requested-With": "XMLHttpRequest"
+      },
+      body: JSON.stringify({ orden_ids: ordenIds })
+    })
+  ).catch(() => {});
+  orderSaveQueues.set(listEl, nextPromise);
+}
+
 // Inicializar componentes al cargar
 document.addEventListener("DOMContentLoaded", () => {
   initTimer();
   initTemplateToggles();
+  initOrderButtons();
 });
 </script>
 

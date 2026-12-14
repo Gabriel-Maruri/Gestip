@@ -157,7 +157,8 @@ CREATE TABLE IF NOT EXISTS ejercicio (
   nombre TEXT NOT NULL,
   series INT NOT NULL CHECK (series > 0),
   repeticiones INT NOT NULL CHECK (repeticiones > 0),
-  dia_id INT REFERENCES dia_rutina(id) ON DELETE SET NULL
+  dia_id INT REFERENCES dia_rutina(id) ON DELETE SET NULL,
+  orden INT NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS entrenamiento (
@@ -198,6 +199,7 @@ CREATE INDEX IF NOT EXISTS idx_transaccion_fija_user ON transaccion_fija(user_id
 CREATE INDEX IF NOT EXISTS idx_receta_user ON receta(user_id);
 CREATE INDEX IF NOT EXISTS idx_receta_item_receta ON receta_item(receta_id);
 CREATE INDEX IF NOT EXISTS idx_dia_rutina_user ON dia_rutina(user_id);
+CREATE INDEX IF NOT EXISTS idx_ejercicio_orden ON ejercicio(user_id, dia_id, orden, id);
 CREATE INDEX IF NOT EXISTS idx_ejercicio_user ON ejercicio(user_id);
 CREATE INDEX IF NOT EXISTS idx_registro_serie_user_fecha ON registro_serie(user_id, fecha);
 CREATE INDEX IF NOT EXISTS idx_registro_serie_ejercicio ON registro_serie(ejercicio_id, user_id);
